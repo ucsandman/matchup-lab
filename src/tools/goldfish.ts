@@ -20,7 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defIdByName, findDef, getDef } from '../cards/index.js';
 import { slug } from '../cards/dsl.js';
-import { loadDeckFile, resolveDeck, type DeckList } from '../engine/setup.js';
+import { loadDeckFile, resolveDeck, type DeckInput, type DeckList } from '../engine/setup.js';
 import { seedRng } from '../engine/rng.js';
 import { keptHandScore } from '../agents/greedy.js';
 import { aggregate, defaultWorkers, makeBlocks } from '../sim/runner.js';
@@ -29,6 +29,7 @@ import { createPool, type Pool, type Task } from '../sim/pool.js';
 import {
   fmtMean, fmtPct, fmtQuantile, quantileInterval, sequentialCompare, wilson, type MeanCI, type Proportion, type QuantileCI,
 } from '../sim/stats.js';
+import { boardDecks, boardLine, boardPair, type PlanStatus } from '../sim/sideboard.js';
 import type { DefId } from '../engine/types.js';
 
 export const HEURISTIC_SENTENCE = 'Win rates reflect heuristic play, not perfect play.';
@@ -55,6 +56,8 @@ export interface HandOptions {
   goldfishGames?: number;
   blockSize?: number;
   keyCardsFile?: string;
+  /** A game after sideboarding: both decks from decks/sideboard-plans.json (default: the main decks). */
+  board?: boolean;
 }
 
 // maxGames 400 (PLAN.md D22 a, D27): the most work a run can do, 2 x 400 + 200 goldfish = 1,000 games, fits in 60 s on 8 workers with margin.
@@ -67,6 +70,8 @@ export interface HandReport {
     hand: string[]; onThePlay: boolean; mulligans: number; seed: number; maxGames: number; batch: number;
     goldfishGames: number; blockSize: number; workers: number;
     bottom: string[]; bottomSource: 'none' | 'greedy' | 'pinned' | 'already bottomed';
+    /** The sideboard plan file's status; absent for game 1. */
+    board?: PlanStatus;
   };
   warnings: string[];
   verdict: Verdict;
@@ -112,6 +117,9 @@ export interface ResolvedHand {
   bottom: DefId[];
   bottomSource: HandReport['input']['bottomSource'];
   deck: DeckList;
+  /** The opponent's deck: deckB, or its list after sideboarding. */
+  oppDeck: DeckInput;
+  board?: PlanStatus;
   warnings: string[];
 }
 
@@ -147,11 +155,12 @@ export function greedyBottom(hand: readonly DefId[], n: number): DefId[] {
 }
 
 /**
- * Validates the hand against decks/deckA.json. Unknown names, a wrong size, a hand that is not a
+ * Validates the hand against decks/deckA.json, or with board against deck A's list after
+ * sideboarding (on the play or on the draw, whichever onThePlay says). Unknown names, a wrong size, a hand that is not a
  * legal draw from the list (more copies of a card than the list has, or a card the list does not
  * run) and a bad bottom all throw with a message naming the problem.
  */
-export function resolveHand(opts: Pick<HandOptions, 'hand' | 'mulligans' | 'bottom'>): ResolvedHand {
+export function resolveHand(opts: Pick<HandOptions, 'hand' | 'mulligans' | 'bottom'> & Partial<Pick<HandOptions, 'onThePlay' | 'board'>>): ResolvedHand {
   const n = opts.mulligans;
   if (!Number.isInteger(n) || n < 0 || n > HAND - 2) throw new Error(`--mulligans must be 0 to ${HAND - 2}, got ${n}`);
   const unknown = opts.hand.filter((c) => cardId(c) === undefined);
@@ -161,7 +170,9 @@ export function resolveHand(opts: Pick<HandOptions, 'hand' | 'mulligans' | 'bott
     throw new Error(`the hand has ${hand.length} cards; after ${n} mulligan(s) give the 7 cards drawn${n > 0 ? ` or the ${HAND - n} kept` : ''}`);
   }
   const warnings: string[] = [];
-  const deck = loadDeckFile('deckA');
+  const plan = opts.board ? boardDecks() : null;
+  const [deck, oppDeck]: [DeckList, DeckInput] = plan ? boardPair(plan, opts.onThePlay ? 0 : 1) : [loadDeckFile('deckA'), 'deckB'];
+  const listName = plan ? `deck A after sideboarding ${opts.onThePlay ? 'on the play' : 'on the draw'} (decks/sideboard-plans.json)` : 'decks/deckA.json (the 60-card main deck)';
   const have = counts(resolveDeck(deck));
   const extra: string[] = [];
   for (const [d, k] of counts(hand)) {
@@ -169,7 +180,7 @@ export function resolveHand(opts: Pick<HandOptions, 'hand' | 'mulligans' | 'bott
     if (k > inList) extra.push(`${k} x ${nameOf(d)} (the list has ${inList})`);
   }
   if (extra.length) {
-    throw new Error(`illegal hand: it is not a legal draw from decks/deckA.json (the 60-card main deck): ${extra.join('; ')}. Fix the hand and run again.`);
+    throw new Error(`illegal hand: it is not a legal draw from ${listName}: ${extra.join('; ')}. Fix the hand and run again.`);
   }
   let bottom: DefId[] = [];
   let bottomSource: ResolvedHand['bottomSource'] = 'none';
@@ -192,7 +203,7 @@ export function resolveHand(opts: Pick<HandOptions, 'hand' | 'mulligans' | 'bott
     bottomSource = 'already bottomed';
     warnings.push(`the ${n} bottomed card(s) are not known, so they are modeled as random cards from the rest of the deck.`);
   }
-  return { hand, bottom, bottomSource, deck, warnings };
+  return { hand, bottom, bottomSource, deck, oppDeck, ...(plan ? { board: plan.status } : {}), warnings };
 }
 
 interface KeyCardEntry { label?: string; side?: 'A' | 'B'; how?: string; cards?: string[]; count?: number; byTurn?: number }
@@ -263,11 +274,11 @@ export async function analyzeHand(opts: HandOptions, deps: HandDeps = {}): Promi
   const keyCards = loadKeyCards(opts.keyCardsFile);
   const play = opts.onThePlay ? 'A' as const : 'B' as const;
   const keepJob: MatchJob = {
-    deckA: r.deck, deckB: 'deckB', agentA: { kind: 'greedy' }, agentB: { kind: 'greedy' }, play, keyCards,
+    deckA: r.deck, deckB: r.oppDeck, agentA: { kind: 'greedy' }, agentB: { kind: 'greedy' }, play, keyCards,
     handSetup: { branch: 'keep', mulligans: opts.mulligans, hand: r.hand, bottom: r.bottom },
   };
   const mullJob: MatchJob = {
-    deckA: r.deck, deckB: 'deckB', agentA: { kind: 'greedy' }, agentB: { kind: 'greedy' }, play,
+    deckA: r.deck, deckB: r.oppDeck, agentA: { kind: 'greedy' }, agentB: { kind: 'greedy' }, play,
     handSetup: { branch: 'mulligan', mulligans: opts.mulligans },
   };
   const goldJob: MatchJob = { ...keepJob, agentB: { kind: 'passive' }, keyCards: [] };
@@ -323,6 +334,7 @@ export async function analyzeHand(opts: HandOptions, deps: HandDeps = {}): Promi
     input: {
       hand: r.hand.map(nameOf), onThePlay: opts.onThePlay, mulligans: opts.mulligans, seed: opts.seed, maxGames, batch,
       goldfishGames, blockSize, workers: pool.workers, bottom: r.bottom.map(nameOf), bottomSource: r.bottomSource,
+      ...(r.board ? { board: r.board } : {}),
     },
     warnings: r.warnings,
     verdict: seq.verdict === 'A' ? 'KEEP' : seq.verdict === 'B' ? 'MULLIGAN' : 'TOO CLOSE TO CALL',
@@ -373,6 +385,7 @@ export function formatHandReport(r: HandReport): string {
     : `the intervals separated after ${r.looks} look(s) of up to ${i.batch} games per branch`;
   const lines = [
     `input: Rakdos Midrange (deck A) ${i.onThePlay ? 'on the play' : 'on the draw'}, ${i.mulligans} mulligan(s) taken, seed ${i.seed}, max ${i.maxGames} games per branch, batch ${i.batch}`,
+    ...(i.board ? [`input: decks: ${boardLine(i.board)}`] : []),
     `input: hand (${i.hand.length} cards): ${i.hand.join(', ')}`,
     `input: bottom: ${bottom}`,
     ...r.warnings.map((w) => `WARNING: ${w}`),

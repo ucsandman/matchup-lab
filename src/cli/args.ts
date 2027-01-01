@@ -21,6 +21,10 @@ export const COMMON_HELP = `  --seed S      any integer (default 1); the same se
 export const COMMON_VALUE_FLAGS = ['--seed', '--workers'] as const;
 export const COMMON_SWITCHES = ['--json', '--help', '-h'] as const;
 
+/** The line about --board in the hand, spot and match help. */
+export const BOARD_HELP = `  --board: a game after sideboarding. Both decks come from decks/sideboard-plans.json (cards in and out, on the play and on the draw);
+  default: game 1 with the two main decks. While that file's status is draft, the report says so.`;
+
 export const wantsHelp = (argv: readonly string[]): boolean => argv.includes('--help') || argv.includes('-h');
 
 /** The value after a flag (undefined when the flag is absent); a missing value is a UsageError. */

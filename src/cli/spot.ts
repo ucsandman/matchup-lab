@@ -27,11 +27,12 @@ import { seedRng } from '../engine/rng.js';
 import { fmtPct, tInterval, tQuantile, wilson, type MeanCI, type Proportion } from '../sim/stats.js';
 import type { ObjId, PlayerId } from '../engine/types.js';
 import type { PlayerView } from '../engine/view.js';
-import { COMMON_HELP, UsageError, checkFlags } from './args.js';
+import { BOARD_HELP, COMMON_HELP, UsageError, checkFlags } from './args.js';
+import { boardDecks, boardLine, type BoardDecks, type PlanStatus } from '../sim/sideboard.js';
 import { validationNote } from './validation.js';
 
 export const SPOT_USAGE = `usage: spot --file spot.json [--mode validated|uct] [--player A|B] [--samples D] [--iterations I | --ms MS]
-            [--rollout truncated|full] [--turns K] [--seed S] [--workers W] [--top N] [--json]
+            [--rollout truncated|full] [--turns K] [--seed S] [--workers W] [--top N] [--board] [--json]
   Searches one position seen by one player. The file format is docs/SPOT-FORMAT.md (example: spots/example.json).
   --mode validated (default): the search of the agent that beat greedy in the Phase 4 acceptance run (docs/ACCEPTANCE.md):
     8 samples x 3 iterations, greedy rollouts cut after 2 turns, greedy top-3 pruning at the root; it names the move that agent
@@ -43,11 +44,12 @@ export const SPOT_USAGE = `usage: spot --file spot.json [--mode validated|uct] [
   --iterations: searches per sample; --ms: a time budget for the whole search instead (results then depend on the machine);
   --turns: rollout length in turns (default 2); --top: root moves shown (default 5). Changing any of these in validated mode
   leaves the validated settings, and the note says so.
+${BOARD_HELP}
 ${COMMON_HELP}`;
 
 /** The spot command's flags beyond the common ones (src/cli/args.ts). */
 export const SPOT_VALUE_FLAGS = ['--file', '--mode', '--player', '--samples', '--iterations', '--ms', '--rollout', '--turns', '--top'] as const;
-export const SPOT_SWITCHES = [] as const;
+export const SPOT_SWITCHES = ['--board'] as const;
 
 /** The two modes' defaults (MCTS_VALIDATED is the acceptance agent; the uct values are the Phase 4 spot defaults). */
 export const SPOT_MODES = {
@@ -69,6 +71,8 @@ export interface SpotArgs {
   margin?: number;
   override?: number;
   minGain?: number;
+  /** After sideboarding: both decks from decks/sideboard-plans.json. */
+  board?: boolean;
 }
 
 /** The move the validated agent plays from this spot, and why (validated mode only). */
@@ -183,6 +187,7 @@ export function parseSpotArgs(argv: readonly string[]): SpotArgs {
     workers: intFlag(argv, '--workers', Math.min(samples, defaultSearchWorkers()), 0),
     top: intFlag(argv, '--top', 5, 1),
     json: argv.includes('--json'),
+    ...(argv.includes('--board') ? { board: true } : {}),
   };
 }
 
@@ -215,7 +220,7 @@ function recommendationLines(rec: SpotRecommendation, a: SpotArgs): string[] {
   return out;
 }
 
-export function formatSpotReport(r: SearchResult, a: SpotArgs, note: string | undefined, rec?: SpotRecommendation): string {
+export function formatSpotReport(r: SearchResult, a: SpotArgs, note: string | undefined, rec?: SpotRecommendation, board?: PlanStatus): string {
   const who = SIDE[r.perspective];
   const budget = a.ms !== null ? `${a.ms} ms` : `${a.iterations} iterations per sample`;
   const policy = a.policy ?? 'fast';
@@ -223,6 +228,7 @@ export function formatSpotReport(r: SearchResult, a: SpotArgs, note: string | un
   const lines = [
     `spot: ${a.file}${note ? ` (${note})` : ''}`,
     ...(a.mode === undefined ? [] : [`mode: ${a.mode === 'validated' ? 'validated (the Phase 4 acceptance agent\'s search; see the note on stderr)' : 'uct (plain UCT search, not validated against greedy; see the note on stderr)'}`]),
+    ...(board ? [`decks: ${boardLine(board)}`] : []),
     `seen by ${SIDE[r.viewer]}; deciding: ${r.decider === null ? 'nobody (the game is over)' : SIDE[r.decider]}; win rates are for ${who}`,
     `search: ${r.samples} samples, ${budget}, ${policy} rollouts ${a.rollout === 'full' ? 'played to the end' : `truncated after ${a.turns} turns`}${prune > 0 ? `, greedy top-${prune} pruning at the root` : ''}, seed ${a.seed}, ${Math.max(1, Math.min(a.workers, a.samples))} worker${Math.min(a.workers, a.samples) > 1 ? 's' : ''}`,
     ...(rec ? recommendationLines(rec, a) : []),
@@ -283,7 +289,11 @@ export async function spotCommand(argv: readonly string[], out: (s: string) => v
   checkFlags(argv, SPOT_VALUE_FLAGS, SPOT_SWITCHES, SPOT_USAGE);
   const a = parseSpotArgs(argv);
   let spot: LoadedSpot;
-  try { spot = readSpotFile(a.file); } catch (e) {
+  let board: BoardDecks | undefined;
+  if (a.board) {
+    try { board = boardDecks(); } catch (e) { throw new UsageError(`--board: ${(e as Error).message}`); }
+  }
+  try { spot = readSpotFile(a.file, board ? { board: board.byStarter } : {}); } catch (e) {
     if (e instanceof SpotError) throw new UsageError(`${a.file}: ${e.message}`);
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new UsageError(`--file ${a.file}: no such file`);
     throw e;
@@ -301,12 +311,12 @@ export async function spotCommand(argv: readonly string[], out: (s: string) => v
   const validation = validationNote(a.mode ?? 'uct', { ...a, rolloutTurns: a.turns });
   if (a.json) {
     const { lines: all, ...rest } = r;
-    out(JSON.stringify({ args: a, ...rest, lines: all.slice(0, a.top), ...(rec ? { recommendation: rec } : {}), notes: [HEURISTIC_SENTENCE, DETERMINIZATION_SENTENCE], validation }, null, 2));
+    out(JSON.stringify({ args: a, ...(board ? { board: board.status } : {}), ...rest, lines: all.slice(0, a.top), ...(rec ? { recommendation: rec } : {}), notes: [HEURISTIC_SENTENCE, DETERMINIZATION_SENTENCE], validation }, null, 2));
   } else {
     let note: string | undefined;
     try { note = (JSON.parse(readFileSync(a.file, 'utf8')) as { note?: string }).note; } catch { note = undefined; }
     console.error(validation);
-    out(formatSpotReport(r, a, note, rec));
+    out(formatSpotReport(r, a, note, rec, board?.status));
   }
   return r;
 }

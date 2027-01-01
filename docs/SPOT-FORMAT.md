@@ -104,7 +104,7 @@ All optional, with defaults that fit an ordinary position. A saved spot writes t
 - "flags": this turn's counts per player [deck A, deck B]: "landsPlayed", "spellsCast", "noncreatureSpellsCast", "permanentLeft", "nextCreatureBonus", "damageTally", "loyaltyUsed" (default all zero). Write "flags": {"landsPlayed": [1, 0]} if you already played your land this turn.
 - "passes": 1 when the other player just passed priority to you with something on the stack (default 0).
 - "stepPriority", "effects" (until-end-of-turn effects, exile permissions), "delayed" (delayed triggers), "pendingChoice", "pregame", "result": engine state; copy them from a saved spot.
-- "decks": the two deck files (default ["deckA", "deckB"]), or two lists in the decks/*.json shape for a post-sideboard game.
+- "decks": the two deck files (default ["deckA", "deckB"]), or two lists in the decks/*.json shape for a post-sideboard game. Leave it out to use the spot command's --board flag, which takes both lists from decks/sideboard-plans.json by who took turn 1; a file with "decks" and --board together is rejected.
 
 ## What the loader checks
 

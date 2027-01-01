@@ -3,7 +3,7 @@
 // (jump()-separated by the runner) from which every game draws its game seed and both agent
 // seeds, so a block's result depends only on its stream and its first game index, never on which
 // worker ran it or how many workers there were.
-import { newGame, type DeckInput } from '../engine/setup.js';
+import { newGame, rolledStarter, type DeckInput } from '../engine/setup.js';
 import { applyMoveInPlace } from '../engine/apply.js';
 import { setTurnEndObserver } from '../engine/turn.js';
 import { decider, legalMoves } from '../engine/moves.js';
@@ -39,6 +39,11 @@ export interface KeyCard { label: string; side: Side; defIds: DefId[]; byTurn: n
 export interface MatchJob {
   deckA: DeckInput;
   deckB: DeckInput;
+  /**
+   * Games after sideboarding (src/sim/sideboard.ts): the two lists by who is on the play, [when A is,
+   * when B is], used in place of deckA and deckB for the shuffle and the agents' determinizer.
+   */
+  board?: [[DeckInput, DeckInput], [DeckInput, DeckInput]];
   agentA: AgentSpec;
   agentB: AgentSpec;
   play: PlayMode;
@@ -82,7 +87,7 @@ export interface BlockResult {
 export const DEFAULT_KEY_CARDS: readonly KeyCard[] = [
   { label: 'A: Fable of the Mirror-Breaker on the battlefield by own turn 3', side: 'A', defIds: ['fable-of-the-mirror-breaker'], byTurn: 3, how: 'battlefield' },
   { label: 'A: Sheoldred on the battlefield by own turn 4', side: 'A', defIds: ['sheoldred-the-apocalypse'], byTurn: 4, how: 'battlefield' },
-  { label: 'A: removal cast by own turn 2', side: 'A', defIds: ['fatal-push', 'go-for-the-throat', 'bitter-triumph', 'abrade'], byTurn: 2, how: 'cast' },
+  { label: 'A: removal cast by own turn 2', side: 'A', defIds: ['fatal-push', 'go-for-the-throat', 'bitter-triumph', 'abrade', 'torch-the-tower'], byTurn: 2, how: 'cast' },
   { label: 'B: Kumano Faces Kakkazan cast on own turn 1', side: 'B', defIds: ['kumano-faces-kakkazan'], byTurn: 1, how: 'cast' },
 ];
 
@@ -157,11 +162,12 @@ function playOne(job: MatchJob, i: number, rng: RngState, log: BlockLog | null =
   const seedA = nextSeed(rng);
   const seedB = nextSeed(rng);
   const onThePlay: PlayerId | 'random' = job.play === 'A' ? 0 : job.play === 'B' ? 1 : job.play === 'alternate' ? ((i % 2) as PlayerId) : 'random';
-  let state = newGame(job.deckA, job.deckB, gameSeed, onThePlay);
+  const decks: [DeckInput, DeckInput] = job.board ? job.board[onThePlay === 'random' ? rolledStarter(gameSeed) : onThePlay] : [job.deckA, job.deckB];
+  let state = newGame(decks[0], decks[1], gameSeed, onThePlay);
   if (job.openingHand) fixOpeningHand(state, playerOf(job.openingHand.side), job.openingHand.cards);
   if (job.handSetup) applyHandSetup(state, job.handSetup);
-  const agents: [Agent, Agent] = [makeAgent(job.agentA, seedA, [job.deckA, job.deckB]), makeAgent(job.agentB, seedB, [job.deckA, job.deckB])];
-  const meta: GameMeta | null = log ? { game: i, seed: gameSeed, agents: { A: job.agentA.kind, B: job.agentB.kind } } : null;
+  const agents: [Agent, Agent] = [makeAgent(job.agentA, seedA, decks), makeAgent(job.agentB, seedB, decks)];
+  const meta: GameMeta | null = log ? { game: i, seed: gameSeed, agents: { A: job.agentA.kind, B: job.agentB.kind }, ...(job.board ? { sideboarded: true as const } : {}) } : null;
   const keys = job.keyCards ?? [];
   const key = keys.map(() => false);
   const deckSize: [number, number] = [0, 0];

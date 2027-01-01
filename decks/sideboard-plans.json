@@ -1,0 +1,54 @@
+{
+  "status": "draft",
+  "note": "What each deck takes out (out) and brings in (in) for the games after game 1 of Rakdos Midrange (deckA) vs Mono-Red Aggro (deckB), on the play and on the draw. Read by --board on the hand, spot and match commands; the determinizer deals the opponent's hidden cards from the same plan. DRAFT: written from the two lists and the card texts, not by a player of either deck, and not checked by one. When the plans are right, set status to confirmed and the draft warning goes away. Every plan must keep 60 cards and stay inside that deck's 75; the tools refuse a plan that does not. 'why' is a note for people; the tools ignore it.",
+  "plans": {
+    "deckA": {
+      "play": {
+        "in": [
+          { "count": 1, "name": "Kalitas, Traitor of Ghet", "why": "A 3/4 body that blocks well and turns their dying creatures into Zombies." },
+          { "count": 1, "name": "Torch the Tower", "why": "Removal for one mana." },
+          { "count": 1, "name": "Hidetsugu Consumes All // Vessel of the All-Consuming", "why": "Destroys every Swiftspear, Soul-Scar Mage and Kumano at once." },
+          { "count": 1, "name": "Extinction Event", "why": "Choosing odd exiles Swiftspear, Soul-Scar Mage and Screaming Nemesis, and Nemesis deals no damage back." },
+          { "count": 1, "name": "Duress", "why": "Takes a burn or pump spell and costs no life. Best on the play, before they have cast much." }
+        ],
+        "out": [
+          { "count": 4, "name": "Thoughtseize", "why": "Paying 2 life hurts against a fast red deck, and it does nothing to the board when drawn late." },
+          { "count": 1, "name": "Unholy Annex // Ritual Chamber", "why": "Without the Demon it costs 2 life every turn." }
+        ]
+      },
+      "draw": {
+        "in": [
+          { "count": 1, "name": "Kalitas, Traitor of Ghet", "why": "A 3/4 body that blocks well and turns their dying creatures into Zombies." },
+          { "count": 1, "name": "Torch the Tower", "why": "Removal for one mana." },
+          { "count": 1, "name": "Hidetsugu Consumes All // Vessel of the All-Consuming", "why": "Destroys every Swiftspear, Soul-Scar Mage and Kumano at once." },
+          { "count": 1, "name": "Extinction Event", "why": "Choosing odd exiles Swiftspear, Soul-Scar Mage and Screaming Nemesis, and Nemesis deals no damage back." },
+          { "count": 1, "name": "Ray of Enfeeblement", "why": "One mana to shrink a big attacker for a turn while behind. Replaces the third Duress, which is slower on the draw." }
+        ],
+        "out": [
+          { "count": 4, "name": "Thoughtseize", "why": "Paying 2 life hurts more when they attack first, and it does nothing to the board when drawn late." },
+          { "count": 1, "name": "Unholy Annex // Ritual Chamber", "why": "Without the Demon it costs 2 life every turn." }
+        ]
+      }
+    },
+    "deckB": {
+      "play": {
+        "in": [
+          { "count": 3, "name": "Scorching Shot", "why": "5 damage kills Sheoldred, and it needs no creature of their own." }
+        ],
+        "out": [
+          { "count": 3, "name": "Reckless Rage", "why": "It needs a creature of their own in play, and Rakdos removes many of them." }
+        ]
+      },
+      "draw": {
+        "in": [
+          { "count": 3, "name": "Scorching Shot", "why": "5 damage kills Sheoldred, and it needs no creature of their own." },
+          { "count": 2, "name": "Flowstone Infusion", "why": "One mana kills Bloodtithe Harvester, the Goblin Shaman token or Reflection of Kiki-Jiki." }
+        ],
+        "out": [
+          { "count": 4, "name": "Reckless Rage", "why": "On the draw there is less often a creature of their own in play to target." },
+          { "count": 1, "name": "Monstrous Rage", "why": "Losing the creature in response costs two cards, and that happens more when behind." }
+        ]
+      }
+    }
+  }
+}

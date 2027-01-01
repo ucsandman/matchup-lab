@@ -186,6 +186,7 @@ export function validateLine(x: unknown): string[] {
     if (!isInt(x.decisions) || x.decisions < 1) err.push('decisions: not an integer >= 1');
     if (typeof x.aOnPlay !== 'boolean') err.push('aOnPlay: not a boolean');
     if (!isObj(x.agents) || !AGENTS.has(x.agents.A as string) || !AGENTS.has(x.agents.B as string)) err.push('agents: not {A, B} agent kinds');
+    if (x.sideboarded !== undefined && x.sideboarded !== true) err.push('sideboarded: not true or absent');
   } else err.push('type: not decision or end');
   return err;
 }
