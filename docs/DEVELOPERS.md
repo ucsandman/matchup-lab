@@ -325,7 +325,7 @@ The cards that come in and go out are in decks/sideboard-plans.json, four short 
 
 To change the plan, edit the in and out lists and run the command again; nothing needs to be built. The tools refuse a plan that does not keep 60 cards or that uses a card the 75 does not have, and say which line is wrong. Each card has a why note for people; the tools ignore it.
 
-**The plan is a draft.** It was written from the two lists and the card texts, and no player of either deck has checked it. Until someone does, every --board report says DRAFT, and its numbers are not sideboarding advice. When the plan is right, change "status": "draft" to "status": "confirmed" in the file.
+**Where the plan comes from.** It was written from the two lists and the card texts, and confirmed by the project's owner on 2027-01-01. The tools play the plan; they do not test whether it is the best one. If you try out another plan, change "status": "confirmed" to "status": "draft" in the file, and every --board report says DRAFT until you change it back.
 
 Three limits of its own:
 
@@ -339,7 +339,7 @@ Three limits of its own:
 
 1. **Win rates reflect heuristic play, not perfect play.** Every game is played by rule-of-thumb computer players. A number says how a hand or a move does in their hands, not in yours and not with perfect play. The confidence interval covers simulation luck only, not this.
 2. **The search can act as if it knew your opponent's hand.** It guesses the hidden cards, then plans each guess with every card face up. Section 5 explains what that gets wrong.
-3. **Game 1 unless you ask for --board.** Every tool uses the two main decks by default, so treat a number as a game-1 number unless its report says the decks are after sideboarding. With --board they use the plan in decks/sideboard-plans.json, which is a draft nobody has confirmed (section 3e; PLAN.md section 10, question 2).
+3. **Game 1 unless you ask for --board.** Every tool uses the two main decks by default, so treat a number as a game-1 number unless its report says the decks are after sideboarding. With --board they use the plan in decks/sideboard-plans.json (section 3e).
 4. **The greedy player's blind spots.** It is the opponent in the hand tool and the base of the searching player:
    - It looks one move ahead. It does not plan mana across two spells in a turn.
    - It does not expect the opponent's responses or combat tricks (a Monstrous Rage in response, a Fatal Push after blocks).

@@ -1,6 +1,6 @@
 {
-  "status": "draft",
-  "note": "What each deck takes out (out) and brings in (in) for the games after game 1 of Rakdos Midrange (deckA) vs Mono-Red Aggro (deckB), on the play and on the draw. Read by --board on the hand, spot and match commands; the determinizer deals the opponent's hidden cards from the same plan. DRAFT: written from the two lists and the card texts, not by a player of either deck, and not checked by one. When the plans are right, set status to confirmed and the draft warning goes away. Every plan must keep 60 cards and stay inside that deck's 75; the tools refuse a plan that does not. 'why' is a note for people; the tools ignore it.",
+  "status": "confirmed",
+  "note": "What each deck takes out (out) and brings in (in) for the games after game 1 of Rakdos Midrange (deckA) vs Mono-Red Aggro (deckB), on the play and on the draw. Read by --board on the hand, spot and match commands; the determinizer deals the opponent's hidden cards from the same plan. Written from the two lists and the card texts, and confirmed by Wes Sander on 2027-01-01. If you change a plan and want the reports to call it a draft until it is checked, set status to draft. Every plan must keep 60 cards and stay inside that deck's 75; the tools refuse a plan that does not. 'why' is a note for people; the tools ignore it.",
   "plans": {
     "deckA": {
       "play": {

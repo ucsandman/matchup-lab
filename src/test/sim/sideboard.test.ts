@@ -14,7 +14,7 @@ import { seedRng } from '../../engine/rng.js';
 import { view, type PlayerView } from '../../engine/view.js';
 import { randomAgent } from '../../agents/random.js';
 import { DeterminizeError, prepareDeterminizer } from '../../agents/determinize.js';
-import { boardDecks, boardPair, loadSideboardPlans } from '../../sim/sideboard.js';
+import { boardDecks, boardLine, boardPair, loadSideboardPlans } from '../../sim/sideboard.js';
 import { runMatch } from '../../sim/runner.js';
 import type { MatchJob } from '../../sim/games.js';
 import { setLineObserver } from '../../sim/decision-log.js';
@@ -82,6 +82,13 @@ describe('a bad plan is refused with the problem named', () => {
     ['an unknown status', (p) => { p.status = 'done'; }, /status must be "draft" or "confirmed"/],
   ];
   it.each(cases)('%s', (_name, edit, re) => { expect(() => boardDecks(write(edit))).toThrow(re); });
+  it('a draft plan loads, and its reports say DRAFT; a confirmed one does not', () => {
+    for (const status of ['draft', 'confirmed'] as const) {
+      const b = boardDecks(write((p) => { p.status = status; }));
+      expect(b.status).toBe(status);
+      expect(/DRAFT nobody has confirmed/.test(boardLine(b.status))).toBe(status === 'draft');
+    }
+  });
   it('not JSON, or no file', () => {
     const file = join(TMP, 'broken.json');
     writeFileSync(file, '{');

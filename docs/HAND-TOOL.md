@@ -37,7 +37,7 @@ Inputs:
 - --hand-file hand.json: the same list as a JSON array, or an object with hand and optionally bottom.
 - --play or --draw: one of the two is required.
 - --mulligans N: mulligans already taken (0 to 5). Give the 7 cards drawn and the tool bottoms N of them with the greedy bottoming heuristic and prints which; --bottom 'Card,...' pins them instead. A hand of 7 minus N cards counts as already bottomed; the bottomed cards are then unknown and are modeled as random cards from the rest of the deck (the output warns).
-- --seed S (default 1), --workers W (default: logical cores minus one; 0 runs in one thread), --max-games N per branch (default 400), --batch N games per branch per look (default 100), --goldfish-games N (default 200), --key-cards file.json (default decks/key-cards.json), --board (a game after sideboarding: the hand is checked against Rakdos after sideboarding and both decks come from decks/sideboard-plans.json, a draft; docs/DEVELOPERS.md section 3e), --json. --seed, --workers, --json and --help are spelled and read the same way in the spot and match commands.
+- --seed S (default 1), --workers W (default: logical cores minus one; 0 runs in one thread), --max-games N per branch (default 400), --batch N games per branch per look (default 100), --goldfish-games N (default 200), --key-cards file.json (default decks/key-cards.json), --board (a game after sideboarding: the hand is checked against Rakdos after sideboarding and both decks come from decks/sideboard-plans.json; docs/DEVELOPERS.md section 3e), --json. --seed, --workers, --json and --help are spelled and read the same way in the spot and match commands.
 
 A hand that is not a legal draw from decks/deckA.json (for example five Thoughtseize, or a card the list does not run) is rejected: the tool prints 'illegal hand: ...' naming each card and how many copies the list has, and exits with code 2 without simulating. Unknown card names, a misspelled flag and a word outside the quotes are errors too (exit code 2).
 
@@ -117,4 +117,4 @@ Reading it: the six-card hand (two lands, two Fatal Push, Harvester, Fable) wins
 
 - Both players are the one-ply greedy agents of Phase 2. The numbers say how this hand does in their hands, not with perfect play or with the friend's play. Until the fix of 2026-09-29 greedy Rakdos cracked Blood tokens in its upkeep and fell a mana short of Fable on turn 3 (Fable by own turn 3 in 8.4 percent of keep-branch games with Fable and three lands in hand; 94.1 percent after the fix, both n=1000; see CHANGELOG.md, Fixed).
 - The mulligan branch uses greedy's keep rule for later mulligans (keep 2 to 5 lands with a spell castable by turn 3; always keep after two mulligans).
-- Game 1 (main decks) unless --board is given. The sideboard plan that --board reads is a draft nobody has confirmed.
+- Game 1 (main decks) unless --board is given.

@@ -90,7 +90,7 @@ If two options' ranges overlap, the tool has not told them apart. Treat them as 
 
 - **It is not a solver.** Nothing it prints is "the correct play". The games are played by rule-of-thumb computer players, and the numbers say how a hand or a play does in their hands. It never claims optimal or perfect play.
 - **It can act as if it saw your opponent's hand.** The board search guesses the hidden cards several times and plans each guess with every card face up, so plays that depend on guessing right (holding up removal, discard spells) can be rated too high or too low.
-- **The page plays game 1 only.** Both main decks, no sideboarding. The command line tools can also play games after sideboarding (add --board), with the cards in and out listed in decks/sideboard-plans.json. That list is still a draft, so do not read its results as sideboarding advice. See docs/DEVELOPERS.md, section 3e.
+- **The page plays game 1 only.** Both main decks, no sideboarding. The command line tools can also play games after sideboarding (add --board), with the cards in and out listed in decks/sideboard-plans.json. See docs/DEVELOPERS.md, section 3e.
 - **Two fixed lists.** Rakdos Midrange (olbeda, MTGO Pioneer Challenge, 2026-08-31) and Mono-Red Aggro (_ZNT_, MTGO Pioneer Challenge, 2026-09-26), as listed in decks/deckA.json and decks/deckB.json. No other cards exist in it.
 - **The computer players have blind spots.** They look one move ahead and do not expect tricks in response. Details in docs/DEVELOPERS.md.
 
