@@ -2,7 +2,7 @@
 //
 //   node --import tsx src/cli/index.ts hand --hand 'Blood Crypt,Thoughtseize,...' --play [--mulligans N]
 //        [--bottom 'Swamp'] [--seed S] [--workers W] [--max-games N] [--batch N] [--goldfish-games N]
-//        [--key-cards file.json] [--json]
+//        [--key-cards file.json] [--board] [--json]
 //   node --import tsx src/cli/index.ts hand --hand-file hand.json --draw
 //   scripts/hand.ps1 --hand 'Blood Crypt,Thoughtseize,...' --play
 //
@@ -14,21 +14,22 @@ import { readFileSync } from 'node:fs';
 import { defaultWorkers } from '../sim/runner.js';
 import { fmtPct } from '../sim/stats.js';
 import { analyzeHand, cardId, DEFAULTS, formatHandReport, loadKeyCards, resolveHand, type HandOptions, type HandReport } from '../tools/goldfish.js';
-import { COMMON_HELP, UsageError, checkFlags } from './args.js';
+import { BOARD_HELP, COMMON_HELP, UsageError, checkFlags } from './args.js';
 
 export const HAND_USAGE = `usage: hand (--hand 'Card,Card,...' | --hand-file hand.json) (--play | --draw) [--mulligans N] [--bottom 'Card,...']
-            [--seed S] [--workers W] [--max-games N] [--batch N] [--goldfish-games N] [--key-cards file.json] [--json]
+            [--seed S] [--workers W] [--max-games N] [--batch N] [--goldfish-games N] [--key-cards file.json] [--board] [--json]
   Keep or mulligan: plays the hand against greedy Mono-Red and compares it with one more mulligan (docs/HAND-TOOL.md).
   The hand is deck A's (Rakdos Midrange, decks/deckA.json): the 7 cards drawn, or the ${'7 - N'} kept after N mulligans.
   Put the whole card list in single quotes: --hand 'Blood Crypt,Swamp,Sheoldred, the Apocalypse,...'. Names with a comma are
   recognised; ';' also separates cards; '2 Swamp' repeats a card; a double-faced card may be given by its front face or in full.
   --max-games caps each branch (default ${DEFAULTS.maxGames}); --batch is games per branch per look (default ${DEFAULTS.batch});
   --goldfish-games (default ${DEFAULTS.goldfishGames}); --key-cards (default decks/key-cards.json). Progress lines go to stderr.
+${BOARD_HELP}
 ${COMMON_HELP}`;
 
 /** The hand command's flags beyond the common ones (src/cli/args.ts). */
 export const HAND_VALUE_FLAGS = ['--hand', '--hand-file', '--mulligans', '--bottom', '--max-games', '--batch', '--goldfish-games', '--key-cards'] as const;
-export const HAND_SWITCHES = ['--play', '--draw'] as const;
+export const HAND_SWITCHES = ['--play', '--draw', '--board'] as const;
 
 function flag(argv: readonly string[], name: string): string | undefined {
   const i = argv.indexOf(name);
@@ -109,6 +110,7 @@ export function parseHandArgs(argv: readonly string[]): HandOptions & { json: bo
     batch: intFlag(argv, '--batch', DEFAULTS.batch, 1),
     goldfishGames: intFlag(argv, '--goldfish-games', DEFAULTS.goldfishGames, 0),
     ...(kc ? { keyCardsFile: kc } : {}),
+    ...(argv.includes('--board') ? { board: true } : {}),
     json: argv.includes('--json'),
   };
 }

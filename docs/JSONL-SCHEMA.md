@@ -105,6 +105,7 @@ An example search field (mcts, 8 samples x 24 iterations; the legal moves were p
 | decisions | integer | decision lines of this game (d runs 0 to decisions - 1) |
 | aOnPlay | boolean | deck A took the first turn |
 | agents | {A, B} | the agent kind on each side |
+| sideboarded | true, or absent | present when both decks were sideboarded (match --board); absent for game 1. Join it to the decision lines by game, so games from the two kinds are not mixed. |
 
 Example (game 0 of the 10,000-game log):
 

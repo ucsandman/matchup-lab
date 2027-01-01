@@ -75,6 +75,11 @@ export function emptyState(seed: number): GameState {
   };
 }
 
+/** The starting player newGame rolls for this seed with onThePlay 'random' (the first number of the game stream). */
+export function rolledStarter(seed: number): PlayerId {
+  return nextInt(seedRng(seed), 2) as PlayerId;
+}
+
 /**
  * Starts a game: player 0 plays deckA, player 1 deckB. onThePlay picks the starting player;
  * 'random' rolls it from the game stream first (CR 103.1 (starting player)). Then each library is

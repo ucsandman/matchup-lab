@@ -15,12 +15,13 @@ import { fmtMean, fmtPct, fmtQuantile, type QuantileCI } from '../sim/stats.js';
 import type { AgentKind } from '../agents/types.js';
 import { HAND_USAGE, handCommand } from './hand.js';
 import { SPOT_USAGE, spotCommand } from './spot.js';
-import { COMMON_HELP, UsageError, checkFlags, wantsHelp } from './args.js';
+import { BOARD_HELP, COMMON_HELP, UsageError, checkFlags, wantsHelp } from './args.js';
+import { boardDecks, boardLine, type BoardDecks, type PlanStatus } from '../sim/sideboard.js';
 import { validationNote } from './validation.js';
 import { MCTS_UCT, MCTS_VALIDATED, type MctsMode } from '../agents/mcts-agent.js';
 import { fmtLogStats, runLogged } from '../tools/selfplay-log.js';
 
-export const MATCH_USAGE = `usage: match --a random|greedy|mcts --b random|greedy|mcts [--games N] [--seed S] [--workers W] [--play A|B|alternate|random] [--check] [--json] [--log path.jsonl[.gz]]
+export const MATCH_USAGE = `usage: match --a random|greedy|mcts --b random|greedy|mcts [--games N] [--seed S] [--workers W] [--play A|B|alternate|random] [--board] [--check] [--json] [--log path.jsonl[.gz]]
             [--mode validated|uct] [--samples D] [--iterations I | --ms M] [--rollout truncated|full] [--turns K] [--policy fast|greedy] [--prune K] [--prune-depth P] [--margin M] [--override Z] [--min-gain G] [--block-size G]
   Plays N games between two computer players and prints each side's win rate with n and a 95 percent interval.
   A is Rakdos Midrange (decks/deckA.json), B is Mono-Red Aggro (decks/deckB.json). Both default to greedy; --games defaults to 1000.
@@ -37,12 +38,13 @@ export const MATCH_USAGE = `usage: match --a random|greedy|mcts --b random|greed
   --block-size is the games per scheduling and seeding block (default 25; a seed gives the same games for any worker count, not for another block size).
   --log writes one JSON line per decision and one per game end (docs/JSONL-SCHEMA.md; gzip when the path ends in .gz).
   --check runs the fuzz invariants after every move.
+${BOARD_HELP}
 ${COMMON_HELP}`;
 const USAGE = MATCH_USAGE;
 
 /** The match command's flags beyond the common ones (src/cli/args.ts). */
 export const MATCH_VALUE_FLAGS = ['--a', '--b', '--games', '--play', '--log', '--mode', '--samples', '--mcts-samples', '--iterations', '--mcts-iterations', '--ms', '--rollout', '--turns', '--mcts-turns', '--policy', '--prune', '--prune-depth', '--margin', '--override', '--min-gain', '--block-size'] as const;
-export const MATCH_SWITCHES = ['--check'] as const;
+export const MATCH_SWITCHES = ['--check', '--board'] as const;
 
 export interface MatchArgs {
   a: AgentKind; b: AgentKind; games: number; seed: number; workers: number; play: PlayMode; json: boolean; check: boolean;
@@ -52,6 +54,8 @@ export interface MatchArgs {
   blockSize: number;
   /** Phase 6 decision log path (src/tools/selfplay-log.ts). */
   log?: string;
+  /** After sideboarding: both decks from decks/sideboard-plans.json. */
+  board?: boolean;
 }
 
 function flag(argv: readonly string[], name: string): string | undefined {
@@ -116,6 +120,7 @@ export function parseMatchArgs(argv: readonly string[]): MatchArgs {
       : { mode, samples, ms, rollout, rolloutTurns, policy, prune, pruneDepth, ...extra },
     blockSize: intFlag(argv, '--block-size', 25, 1),
     ...(logPath === undefined ? {} : { log: logPath }),
+    ...(argv.includes('--board') ? { board: true } : {}),
   };
 }
 
@@ -130,9 +135,10 @@ export function fmtMctsBudget(m: MatchArgs['mcts']): string {
   return `${m.mode === 'uct' ? 'uct mode, ' : ''}${per} per decision, ${m.policy} rollouts ${m.rollout === 'full' ? 'played to the end' : `cut after ${m.rolloutTurns} turns`}${m.prune > 0 ? `, greedy top-${m.prune} pruning ${m.pruneDepth === 1 ? 'at the root' : `above depth ${m.pruneDepth}`}` : ''}${m.margin !== undefined ? `, greedy's move unsearched when it leads by ${m.margin} or more` : ''}${m.override !== undefined ? `, greedy's move overridden only by a paired lead above ${m.override} standard errors and at least ${m.minGain ?? 0.02}` : ''}`;
 }
 
-export function formatReport(r: MatchReport, a: MatchArgs): string {
+export function formatReport(r: MatchReport, a: MatchArgs, board?: PlanStatus): string {
   const lines = [
     `match: A = Rakdos Midrange (${a.a}) vs B = Mono-Red Aggro (${a.b}), seed ${a.seed}, play ${a.play}`,
+    ...(board ? [`decks: ${boardLine(board)}`] : []),
     ...(a.a === 'mcts' || a.b === 'mcts' ? [`mcts budget: ${fmtMctsBudget(a.mcts)}`] : []),
     `games: n=${r.games} (${r.decisions} agent decisions checked legal${r.invariantChecks ? `, ${r.invariantChecks} invariant checks` : ''})`,
     `A win rate: ${fmtPct(r.winA)}`,
@@ -153,8 +159,12 @@ export async function matchCommand(argv: readonly string[]): Promise<MatchReport
   const a = parseMatchArgs(argv);
   const note = a.a === 'mcts' || a.b === 'mcts' ? validationNote(a.mcts.mode, a.mcts) : null;
   if (note !== null && !a.json) console.error(note);
+  let board: BoardDecks | undefined;
+  if (a.board) {
+    try { board = boardDecks(); } catch (e) { throw new UsageError(`--board: ${(e as Error).message}`); }
+  }
   const job: MatchJob = {
-    deckA: 'deckA', deckB: 'deckB', agentA: { kind: a.a, mcts: a.mcts }, agentB: { kind: a.b, mcts: a.mcts }, play: a.play,
+    deckA: 'deckA', deckB: 'deckB', ...(board ? { board: board.byStarter } : {}), agentA: { kind: a.a, mcts: a.mcts }, agentB: { kind: a.b, mcts: a.mcts }, play: a.play,
     keyCards: [...DEFAULT_KEY_CARDS], check: a.check,
   };
   const opts = { games: a.games, seed: a.seed, workers: a.workers, blockSize: a.blockSize };
@@ -162,9 +172,9 @@ export async function matchCommand(argv: readonly string[]): Promise<MatchReport
   const r = logged ? logged.report : await runMatch(job, opts);
   if (a.json) {
     const { perGame: _perGame, gamesPerSecPerCore: _wallRate, ...rest } = r; // the wall-clock rate has no interval; speed carries one
-    console.log(JSON.stringify({ args: a, ...rest, ...(logged ? { log: logged.log } : {}), ...(note !== null ? { validation: note } : {}) }, null, 2));
+    console.log(JSON.stringify({ args: a, ...(board ? { board: board.status } : {}), ...rest, ...(logged ? { log: logged.log } : {}), ...(note !== null ? { validation: note } : {}) }, null, 2));
   } else {
-    console.log(formatReport(r, a));
+    console.log(formatReport(r, a, board?.status));
     if (logged) console.log(fmtLogStats(logged.log));
   }
   return r;

@@ -91,6 +91,8 @@ export interface EndLine {
   decisions: number;
   aOnPlay: boolean;
   agents: { A: AgentKind; B: AgentKind };
+  /** Present (true) when both decks were sideboarded (match --board); absent for game 1. */
+  sideboarded?: true;
 }
 
 export type LogLine = DecisionLine | EndLine;
@@ -133,7 +135,7 @@ function searchStats(agent: Agent, before: SearchSnap | null, v: PlayerView, leg
   };
 }
 
-export interface GameMeta { game: number; seed: number; agents: { A: AgentKind; B: AgentKind } }
+export interface GameMeta { game: number; seed: number; agents: { A: AgentKind; B: AgentKind }; sideboarded?: true }
 
 export interface BlockLog {
   decision(state: GameState, p: PlayerId, legal: readonly Move[], move: Move, agent: Agent, before: SearchSnap | null, meta: GameMeta): void;
@@ -186,6 +188,7 @@ export function openBlockLog(dir: string, block: number): BlockLog {
         type: 'end', v: LOG_VERSION, game: meta.game, seed: meta.seed, winner: g.winner,
         winnerPlayer: g.winner === 'A' ? 0 : g.winner === 'B' ? 1 : null, reason: g.reason, turns: g.turns,
         decisions: count.get(meta.game) ?? 0, aOnPlay: g.aOnPlay, agents: meta.agents,
+        ...(meta.sideboarded ? { sideboarded: true as const } : {}),
       });
     },
     close() {

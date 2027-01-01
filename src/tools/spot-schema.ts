@@ -334,6 +334,8 @@ const defaultFlags = (): TurnFlags => emptyState(0).turnFlags;
 
 export interface LoadedSpot { view: PlayerView; decks: [DeckInput, DeckInput] }
 
+export interface SpotDecks { decks?: [DeckInput, DeckInput]; board?: [[DeckInput, DeckInput], [DeckInput, DeckInput]] }
+
 interface Placed { e: Json; path: string; hit: NameHit; zone: Zone; owner: PlayerId; controller: PlayerId; id: ObjId }
 
 const asEntry = (c: unknown): Json => (typeof c === 'string' ? { name: c } : (c as Json));
@@ -341,9 +343,10 @@ const asEntry = (c: unknown): Json => (typeof c === 'string' ? { name: c } : (c 
 /**
  * Validates a spot file (a JSON string or its parsed value) and builds the PlayerView. Throws
  * SpotError listing every problem found. The decks come from the file's 'decks', else opts.decks,
- * else decks/deckA.json and decks/deckB.json.
+ * else decks/deckA.json and decks/deckB.json. opts.board gives the lists after sideboarding by who
+ * was on the play (src/sim/sideboard.ts); a file with its own 'decks' is then rejected.
  */
-export function loadSpot(input: unknown, opts: { decks?: [DeckInput, DeckInput] } = {}): LoadedSpot {
+export function loadSpot(input: unknown, opts: SpotDecks = {}): LoadedSpot {
   let raw: unknown = input;
   if (typeof input === 'string') {
     try { raw = JSON.parse(input); } catch (e) { throw new SpotError([`not valid JSON: ${(e as Error).message}`]); }
@@ -352,7 +355,9 @@ export function loadSpot(input: unknown, opts: { decks?: [DeckInput, DeckInput] 
   validate(SPOT_SCHEMA, raw, 'spot', errors);
   if (errors.length) throw new SpotError(errors);
   const f = raw as Json;
-  const decks = (f.decks as [DeckInput, DeckInput] | undefined) ?? opts.decks ?? ['deckA', 'deckB'];
+  if (opts.board && f.decks !== undefined) throw new SpotError(['spot.decks: the file names its own decks, so it cannot also use the sideboard plans (--board); remove one of the two']);
+  const starter = (f.startingPlayer ?? defaultStarting(f.turn as number, f.activePlayer as PlayerId)) as PlayerId;
+  const decks = (f.decks as [DeckInput, DeckInput] | undefined) ?? opts.board?.[starter] ?? opts.decks ?? ['deckA', 'deckB'];
   let lists: [DefId[], DefId[]];
   try { lists = [deckDefIds(decks[0]), deckDefIds(decks[1])]; } catch (e) { throw new SpotError([`decks: ${(e as Error).message}`]); }
   const viewer = f.viewer as PlayerId;
@@ -609,7 +614,7 @@ function buildObject(c: Placed, viewer: PlayerId): GameObject {
   return o;
 }
 
-export function readSpotFile(path: string, opts: { decks?: [DeckInput, DeckInput] } = {}): LoadedSpot {
+export function readSpotFile(path: string, opts: SpotDecks = {}): LoadedSpot {
   return loadSpot(readFileSync(path, 'utf8'), opts);
 }
 

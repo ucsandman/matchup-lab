@@ -309,11 +309,37 @@ Other options: --play A, B, alternate or random; --json for machine-readable out
 
 ---
 
+## 3e. Games after sideboarding: --board
+
+Add --board to the hand, spot or match command to play a game after sideboarding instead of game 1:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\match.ps1 --games 100 --board
+```
+
+The cards that come in and go out are in decks/sideboard-plans.json, four short lists: each deck on the play and on the draw. What --board changes:
+
+- **Both decks are the planned 60.** In the match tool each game uses the lists for whoever goes first. In the hand tool --play or --draw picks them, and your hand is checked against Rakdos after sideboarding, so a card that was taken out is refused and one that was brought in is accepted. In the spot tool they follow from who took turn 1.
+- **The search guesses your opponent's hidden cards from the planned 60,** not from the main deck.
+- **The report says so** in a line that starts with decks (input: decks in the hand tool). A match log (--log) marks each game with sideboarded.
+
+To change the plan, edit the in and out lists and run the command again; nothing needs to be built. The tools refuse a plan that does not keep 60 cards or that uses a card the 75 does not have, and say which line is wrong. Each card has a why note for people; the tools ignore it.
+
+**Where the plan comes from.** It was written from the two lists and the card texts, and confirmed by the project's owner on 2027-01-01. The tools play the plan; they do not test whether it is the best one. If you try out another plan, change "status": "confirmed" to "status": "draft" in the file, and every --board report says DRAFT until you change it back.
+
+Three limits of its own:
+
+- The opponent always follows the plan. If a real opponent shows a card that the plan leaves out, the spot tool refuses the board; change the plan, or put "decks" in the spot file (docs/SPOT-FORMAT.md).
+- The computer players' rules of thumb were set on the main decks. They can play the sideboard cards, but nobody has tuned how well. For example, they do not hold up mana for Torch the Tower the way they do for Fatal Push.
+- The web page has no switch for it yet. It plays game 1.
+
+---
+
 ## 4. Limits: what the numbers do not tell you
 
 1. **Win rates reflect heuristic play, not perfect play.** Every game is played by rule-of-thumb computer players. A number says how a hand or a move does in their hands, not in yours and not with perfect play. The confidence interval covers simulation luck only, not this.
 2. **The search can act as if it knew your opponent's hand.** It guesses the hidden cards, then plans each guess with every card face up. Section 5 explains what that gets wrong.
-3. **Game 1 only.** All tools use the two main decks. The sideboard cards are implemented and tested, but no sideboard plan (what comes in and out for this matchup) has been supplied, so nothing post-board is simulated. Until one is loaded, treat every number as a game-1 number (PLAN.md section 10, question 2).
+3. **Game 1 unless you ask for --board.** Every tool uses the two main decks by default, so treat a number as a game-1 number unless its report says the decks are after sideboarding. With --board they use the plan in decks/sideboard-plans.json (section 3e).
 4. **The greedy player's blind spots.** It is the opponent in the hand tool and the base of the searching player:
    - It looks one move ahead. It does not plan mana across two spells in a turn.
    - It does not expect the opponent's responses or combat tricks (a Monstrous Rage in response, a Fatal Push after blocks).
